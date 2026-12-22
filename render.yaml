@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: txt-extractor
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: python bot.py
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: SESSION_STRING
+        sync: false
+      - key: OWNER_ID
+        sync: false
+      - key: SUDO_USERS
+        sync: false
+      - key: MONGO_URL
+        sync: false
+      - key: MONGO_DB
+        value: txt_extractor
+      - key: CHANNEL_ID
+        sync: false
+      - key: LOG_CHANNEL
+        sync: false
+      - key: PREMIUM_LOGS
+        sync: false
+      - key: PREMIUM_MODE
+        value: "0"
+      - key: GUEST_MODE
+        value: "1"
+      - key: AUTO_TOKEN
+        value: "1"
+      - key: FREE_FOR_ALL
+        value: "0"
+      - key: MEDIA_MODE
+        value: "1"
+      - key: MEDIA_LIMIT
+        value: "10"
+      - key: PDF_LIMIT
+        value: "0"
+      - key: MAX_UPLOAD_MB
+        value: "50"
+      - key: MEDIA_MAX_MB
+        value: "50"
+      - key: WORKERS
+        value: "60"
+      - key: EXTRACT_TIMEOUT
+        value: "900"
+      - key: RATE_LIMIT
+        value: "15"
+      - key: CACHE_TTL
+        value: "30"
+      - key: PREVIEW_COUNT
+        value: "8"

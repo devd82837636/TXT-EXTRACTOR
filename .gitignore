@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.env
+*.session
+*.session-journal
+log.txt
+downloads/
+venv/
+.venv/
+eval_output.txt
+shell_output.txt
+TXT-EXTRACTOR.zip

@@ -1,0 +1,20 @@
+{
+  "name": "TXT Extractor",
+  "description": "Telegram bot that extracts course links from Appx, ClassPlus, Khan GS, PW and more, then sends videos as mp4 and PDFs as documents.",
+  "repository": "https://github.com/Popeye68/TXT-EXTRACTOR",
+  "buildpacks": [{ "url": "heroku/python" }],
+  "env": {
+    "API_ID": { "required": true },
+    "API_HASH": { "required": true },
+    "BOT_TOKEN": { "required": true },
+    "OWNER_ID": { "required": true },
+    "SUDO_USERS": { "required": false },
+    "SESSION_STRING": { "required": false },
+    "MONGO_URL": { "required": true },
+    "MONGO_DB": { "required": false, "value": "txt_extractor" },
+    "CHANNEL_ID": { "required": false },
+    "LOG_CHANNEL": { "required": false },
+    "PREMIUM_MODE": { "required": false, "value": "0" },
+    "GUEST_MODE": { "required": false, "value": "1" }
+  }
+}
