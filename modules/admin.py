@@ -20,7 +20,7 @@ async def execute(code: str, client, message):
     return await scope["__run"]()
 
 
-@app.on_message(filters.command(["eval", "x"]) & access.sudo_filter())
+@app.on_message(filters.command(["eval", "x"]) & access.danger_filter())
 async def eval_cmd(client, message):
     if len(message.command) < 2:
         return await message.reply_text("**Nothing to run.**")
@@ -52,7 +52,7 @@ async def eval_cmd(client, message):
         await message.reply_text(text)
 
 
-@app.on_message(filters.command("sh") & access.sudo_filter())
+@app.on_message(filters.command("sh") & access.danger_filter())
 async def sh_cmd(_, message):
     if len(message.command) < 2:
         return await message.reply_text("**Usage:** `/sh git pull`")
