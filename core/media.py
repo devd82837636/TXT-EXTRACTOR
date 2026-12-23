@@ -111,13 +111,10 @@ async def push_all(
     for index, (title, url, kind) in enumerate(chosen, 1):
         counters[kind] += 1
         label = "Video" if kind == "video" else "PDF"
-        try:
-            await status.edit_text(f"**{label} {counters[kind]}** - {index}/{total}\n\n{title[:120]}")
-        except Exception:
-            pass
+        await helpers.safe_edit(status, f"**{label} {counters[kind]}** - {index}/{total}\n\n{title[:120]}")
 
         suffix = ".mp4" if kind == "video" else ".pdf"
-        target = helpers.out_path(f"f_{index}", suffix)
+        target = helpers.out_path(f"f_{index}", suffix, chat_id)
 
         try:
             if kind == "video":
