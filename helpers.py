@@ -34,6 +34,13 @@ def chat_lock(chat_id: int) -> asyncio.Lock:
     return lock
 
 
+def sudo_filter():
+    """SUDO_USERS khali ho to filters.user([]) kisi se match nahi karta - usse bachao."""
+    if not config.SUDO_USERS:
+        return filters.all
+    return filters.user(config.SUDO_USERS)
+
+
 def session(headers: dict | None = None) -> requests.Session:
     sess = requests.Session()
     retry = Retry(
@@ -58,8 +65,12 @@ def safe_name(value, fallback: str = "course") -> str:
     return text or fallback
 
 
-def out_path(value, suffix: str = ".txt") -> Path:
-    return WORK_DIR / f"{safe_name(value)}{suffix}"
+def out_path(value, suffix: str = ".txt", chat_id: int | None = None) -> Path:
+    """chat_id do to naam per-chat unique ho jaata hai (parallel chats clash na karein)."""
+    stem = safe_name(value)
+    if chat_id is not None:
+        stem = f"{stem}_{chat_id}"
+    return WORK_DIR / f"{stem}{suffix}"
 
 
 def playable(url: str) -> str:
@@ -133,11 +144,25 @@ def chunk(text: str, size: int = 3800):
     return [text[i : i + size] for i in range(0, len(text), size)] or [""]
 
 
+def _command_of(message) -> str:
+    value = (message.text or "").strip()
+    if not value.startswith("/"):
+        return ""
+    return value.split()[0].lstrip("/").split("@")[0].lower()
+
+
 async def ask(client, chat_id: int, text: str, timeout: int | None = None, **kwargs):
+    """Text ka intezaar. Command message ko neeche propagate hone deta hai, baaki consume karta hai."""
     limit = timeout or config.ASK_TIMEOUT
     future = asyncio.get_running_loop().create_future()
 
     async def _handler(_, message):
+        command = _command_of(message)
+        if command:
+            if command in ("cancel", "start") and not future.done():
+                future.set_result(None)
+            return
+        message.stop_propagation()
         if not future.done():
             future.set_result(message)
 
@@ -160,6 +185,12 @@ async def ask_photo(client, chat_id: int, text: str, timeout: int | None = None,
     future = asyncio.get_running_loop().create_future()
 
     async def _handler(_, message):
+        command = _command_of(message)
+        if command:
+            if command in ("cancel", "start") and not future.done():
+                future.set_result(None)
+            return
+        message.stop_propagation()
         if not future.done():
             future.set_result(message)
 
@@ -182,6 +213,7 @@ async def ask_choice(client, chat_id: int, text: str, rows, timeout: int | None 
     future = asyncio.get_running_loop().create_future()
 
     async def _handler(_, query):
+        query.stop_propagation()
         if not future.done():
             future.set_result(query)
 
@@ -199,6 +231,15 @@ async def ask_choice(client, chat_id: int, text: str, rows, timeout: int | None 
             pass
 
 
+async def safe_edit(message, text: str, markup=None):
+    """Purane message par edit fail ho sakta hai - flow na toote."""
+    try:
+        await message.edit_text(text, reply_markup=markup, disable_web_page_preview=True)
+        return True
+    except Exception:
+        return False
+
+
 async def send_log(client, text: str):
     if not config.LOG_CHANNEL:
         return
@@ -209,9 +250,9 @@ async def send_log(client, text: str):
 
 
 async def _send(chat_id: int, path: Path, caption: str) -> bool:
-    import bot
+    import clients
 
-    for client in (bot.UPLOADER, bot.app):
+    for client in (clients.UPLOADER, clients.app):
         try:
             await client.send_document(chat_id, str(path), caption=caption[:1000])
             return True
@@ -244,6 +285,8 @@ async def deliver(client, chat_id: int, path: Path, caption: str) -> bool:
             ok = await _send(chat_id, part, f"{caption}\n\nPart {index}/{total}") and ok
             part.unlink(missing_ok=True)
         return ok
+    except Exception:
+        return False
     finally:
         path.unlink(missing_ok=True)
 
