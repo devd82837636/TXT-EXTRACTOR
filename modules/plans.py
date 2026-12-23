@@ -4,8 +4,8 @@ import pytz
 from pyrogram import filters
 
 import config
-from bot import app
-from core import db, texts
+from clients import app
+from core import access, db, texts
 
 IST = pytz.timezone("Asia/Kolkata")
 UNITS = {
@@ -56,7 +56,7 @@ async def myplan(_, message):
     await message.reply_text(f"**Premium active**\n\nLeft: `{days}d {hours}h`\nExpires: `{stamp(expiry)}`")
 
 
-@app.on_message(filters.command("add_premium") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("add_premium") & access.sudo_filter())
 async def add_premium(client, message):
     parts = message.text.split()
     if len(parts) < 4:
@@ -86,7 +86,7 @@ async def add_premium(client, message):
             pass
 
 
-@app.on_message(filters.command("remove_premium") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("remove_premium") & access.sudo_filter())
 async def remove_premium(_, message):
     parts = message.text.split()
     if len(parts) < 2:
@@ -101,7 +101,7 @@ async def remove_premium(_, message):
     await message.reply_text(f"**Removed** `{user_id}`")
 
 
-@app.on_message(filters.command("chk_premium") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("chk_premium") & access.sudo_filter())
 async def chk_premium(_, message):
     parts = message.text.split()
     if len(parts) < 2:
