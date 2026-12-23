@@ -1,11 +1,19 @@
 import datetime
 
+from pyrogram import filters
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.errors import UserNotParticipant
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 import config
 from core import db, texts
+
+
+def sudo_filter():
+    """SUDO_USERS khali hone par filters.user([]) kisi se match nahi karta."""
+    if not config.SUDO_USERS:
+        return filters.all
+    return filters.user(config.SUDO_USERS)
 
 
 async def joined(client, user_id: int) -> bool:
