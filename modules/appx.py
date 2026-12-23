@@ -10,7 +10,7 @@ from Crypto.Util.Padding import unpad
 
 import config
 import helpers
-from bot import app
+from clients import app
 from core import access, cache, health, hosts, keyboards, media, texts
 
 _KEY = b"638udh3829162018"
@@ -239,8 +239,8 @@ def _engine(sess, api, course_id, headers, engine, writer):
         extract_v2(sess, api, course_id, headers, writer)
 
 
-def build(sess, api: str, course_id: str, headers: dict, engine: int):
-    writer = helpers.LineWriter(helpers.out_path(f"appx_{course_id}"))
+def build(sess, api: str, course_id: str, headers: dict, engine: int, chat_id: int | None = None):
+    writer = helpers.LineWriter(helpers.out_path(f"appx_{course_id}", ".txt", chat_id))
     _engine(sess, api, course_id, headers, engine, writer)
     return writer
 
@@ -293,7 +293,7 @@ async def ask_options(client, message, default_name: str) -> dict:
     photo = await helpers.ask_photo(client, chat_id, texts.ASK_THUMB)
     if photo:
         if photo.photo:
-            target = helpers.out_path("thumb", ".jpg")
+            target = helpers.out_path("thumb", ".jpg", chat_id)
             try:
                 await photo.download(str(target))
                 options["thumb"] = str(target)
@@ -318,6 +318,8 @@ async def ask_options(client, message, default_name: str) -> dict:
 
 async def run(client, message, host: str, name: str, engine: int = 3):
     chat_id = message.chat.id
+    if not message.from_user:
+        return
     if not await access.is_premium(message.from_user.id):
         return await message.reply_text(texts.PREMIUM_ONLY)
 
@@ -347,10 +349,10 @@ async def run(client, message, host: str, name: str, engine: int = 3):
             if source is None:
                 creds = await _collect_creds(client, chat_id)
                 if not creds:
-                    return await status.edit_text(texts.ASK_TIMEOUT)
+                    return await helpers.safe_edit(status, texts.ASK_TIMEOUT)
                 mode, ident, value = creds
                 if mode == "bad":
-                    return await status.edit_text(texts.BAD_FORMAT)
+                    return await helpers.safe_edit(status, texts.BAD_FORMAT)
                 if mode == "login":
                     user_id, token = await asyncio.to_thread(login, sess, api, ident, value)
                 else:
@@ -359,7 +361,7 @@ async def run(client, message, host: str, name: str, engine: int = 3):
                     if not user_id:
                         got = await helpers.ask(client, chat_id, texts.ASK_USERID)
                         if not got:
-                            return await status.edit_text(texts.ASK_TIMEOUT)
+                            return await helpers.safe_edit(status, texts.ASK_TIMEOUT)
                         user_id = (got.text or "").strip()
                         try:
                             await got.delete()
@@ -382,7 +384,7 @@ async def run(client, message, host: str, name: str, engine: int = 3):
                 for part in helpers.chunk(listing, 3500):
                     await message.reply_text(part)
             else:
-                await status.edit_text(texts.NO_PURCHASES if source != "guest" else texts.NO_COURSE_ID)
+                await helpers.safe_edit(status, texts.NO_PURCHASES if source != "guest" else texts.NO_COURSE_ID)
 
             pick = await helpers.ask(client, chat_id, texts.ASK_COURSE)
             if not pick:
@@ -397,28 +399,28 @@ async def run(client, message, host: str, name: str, engine: int = 3):
             digest = cache.key(message.from_user.id, api, course_id)
             cached = cache.get(digest, config.CACHE_TTL)
             if cached:
-                await helpers.deliver(
-                    client, chat_id, cached, texts.CAPTION.format(app=name, course=course_name, count=0)
-                )
-                return await status.edit_text(texts.CACHED)
+                caption = texts.CAPTION.format(app=name, course=course_name, count=0)
+                if await helpers.deliver(client, chat_id, cached, caption):
+                    return await helpers.safe_edit(status, texts.CACHED)
+                await helpers.safe_edit(status, texts.WORKING)
 
-            await status.edit_text(texts.WORKING)
+            await helpers.safe_edit(status, texts.WORKING)
             try:
                 writer = await asyncio.wait_for(
-                    asyncio.to_thread(build, sess, api, course_id, headers, engine),
+                    asyncio.to_thread(build, sess, api, course_id, headers, engine, chat_id),
                     config.EXTRACT_TIMEOUT,
                 )
             except asyncio.TimeoutError:
-                return await status.edit_text(texts.TIMEOUT.format(seconds=config.EXTRACT_TIMEOUT))
+                return await helpers.safe_edit(status, texts.TIMEOUT.format(seconds=config.EXTRACT_TIMEOUT))
 
             if len(writer) == 0:
                 if source == "guest":
-                    return await status.edit_text(texts.GUEST_EMPTY)
+                    return await helpers.safe_edit(status, texts.GUEST_EMPTY)
                 if source == "stored":
-                    return await status.edit_text(texts.STORED_EMPTY)
+                    return await helpers.safe_edit(status, texts.STORED_EMPTY)
                 if engine == 0:
-                    return await status.edit_text(texts.NO_LINKS_NON_APPX)
-                return await status.edit_text(texts.NO_LINKS)
+                    return await helpers.safe_edit(status, texts.NO_LINKS_NON_APPX)
+                return await helpers.safe_edit(status, texts.NO_LINKS)
 
             if config.PREVIEW_COUNT:
                 preview = "\n".join(f"{t}: {u}" for t, u, _k, _q in writer.items()[: config.PREVIEW_COUNT])
@@ -426,21 +428,23 @@ async def run(client, message, host: str, name: str, engine: int = 3):
 
             path = await asyncio.to_thread(writer.save)
             cache.put(digest, path)
-            await helpers.deliver(
-                client, chat_id, path, texts.CAPTION.format(app=name, course=course_name, count=len(writer))
-            )
+            caption = texts.CAPTION.format(app=name, course=course_name, count=len(writer))
+            if not await helpers.deliver(client, chat_id, path, caption):
+                await message.reply_text(texts.FAILED.format(error="txt upload fail (client start hua hai?)"))
+                return
             await helpers.send_log(client, f"{name} | {course_name} | {len(writer)} links | {source}")
 
             items = writer.items()
             if config.MEDIA_MODE and items:
                 options = await ask_options(client, message, course_name)
-                await status.edit_text(
+                await helpers.safe_edit(
+                    status,
                     texts.OPTIONS_DONE.format(
                         batch=options["batch"],
                         quality=options["quality"],
                         thumb="yes" if options["thumb"] else "no",
                         footer=options["footer"] or "-",
-                    )
+                    ),
                 )
                 stats = await media.push_all(
                     client,
@@ -458,9 +462,9 @@ async def run(client, message, host: str, name: str, engine: int = 3):
                 )
                 if options["thumb"]:
                     Path(options["thumb"]).unlink(missing_ok=True)
-                await status.edit_text(texts.MEDIA_DONE.format(**stats))
+                await helpers.safe_edit(status, texts.MEDIA_DONE.format(**stats))
             else:
-                await status.edit_text(texts.DONE.format(count=len(writer)))
+                await helpers.safe_edit(status, texts.DONE.format(count=len(writer)))
         except HostDown as error:
             await message.reply_text(texts.HOST_DOWN.format(host=error))
         except Exception as error:
