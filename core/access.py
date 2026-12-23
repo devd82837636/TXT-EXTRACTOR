@@ -16,6 +16,13 @@ def sudo_filter():
     return filters.user(config.SUDO_USERS)
 
 
+def danger_filter():
+    """eval/sh ke liye - SUDO_USERS khali ho to sabke liye band rahe."""
+    if not config.SUDO_USERS:
+        return filters.create(lambda _, __, m: False)
+    return filters.user(config.SUDO_USERS)
+
+
 async def joined(client, user_id: int) -> bool:
     if not config.CHANNEL_ID:
         return True
