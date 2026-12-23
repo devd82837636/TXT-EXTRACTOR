@@ -98,5 +98,5 @@ async def check(host: str, force: bool = False) -> dict:
     return value
 
 
-async def check_many(hosts) -> list:
-    return list(await asyncio.gather(*(check(h) for h in hosts)))
+async def check_many(hosts, force: bool = False) -> list:
+    return list(await asyncio.gather(*(check(h, force) for h in hosts)))
