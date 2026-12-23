@@ -16,6 +16,8 @@ from core import access, cache, health, hosts, keyboards, media, texts
 _KEY = b"638udh3829162018"
 _IV = b"fedcba9876543210"
 
+CANCEL_NOTE = "**Cancel ho gaya ya time out.** /start se dobara."
+
 LOGIN_HEADERS = {
     "Auth-Key": "appxapi",
     "User-Id": "-2",
@@ -349,7 +351,7 @@ async def run(client, message, host: str, name: str, engine: int = 3):
             if source is None:
                 creds = await _collect_creds(client, chat_id)
                 if not creds:
-                    return await helpers.safe_edit(status, texts.ASK_TIMEOUT)
+                    return await helpers.safe_edit(status, CANCEL_NOTE)
                 mode, ident, value = creds
                 if mode == "bad":
                     return await helpers.safe_edit(status, texts.BAD_FORMAT)
@@ -361,7 +363,7 @@ async def run(client, message, host: str, name: str, engine: int = 3):
                     if not user_id:
                         got = await helpers.ask(client, chat_id, texts.ASK_USERID)
                         if not got:
-                            return await helpers.safe_edit(status, texts.ASK_TIMEOUT)
+                            return await helpers.safe_edit(status, CANCEL_NOTE)
                         user_id = (got.text or "").strip()
                         try:
                             await got.delete()
@@ -388,7 +390,7 @@ async def run(client, message, host: str, name: str, engine: int = 3):
 
             pick = await helpers.ask(client, chat_id, texts.ASK_COURSE)
             if not pick:
-                return await message.reply_text(texts.ASK_TIMEOUT)
+                return await message.reply_text(CANCEL_NOTE)
             course_id = (pick.text or "").strip()
             try:
                 await pick.delete()
@@ -397,12 +399,11 @@ async def run(client, message, host: str, name: str, engine: int = 3):
 
             course_name = next((n for i, n in found if i == course_id), course_id)
             digest = cache.key(message.from_user.id, api, course_id)
-            cached = cache.get(digest, config.CACHE_TTL)
+            cached = cache.get(digest, config.CACHE_TTL, chat_id)
             if cached:
                 caption = texts.CAPTION.format(app=name, course=course_name, count=0)
                 if await helpers.deliver(client, chat_id, cached, caption):
                     return await helpers.safe_edit(status, texts.CACHED)
-                await helpers.safe_edit(status, texts.WORKING)
 
             await helpers.safe_edit(status, texts.WORKING)
             try:
@@ -430,8 +431,9 @@ async def run(client, message, host: str, name: str, engine: int = 3):
             cache.put(digest, path)
             caption = texts.CAPTION.format(app=name, course=course_name, count=len(writer))
             if not await helpers.deliver(client, chat_id, path, caption):
-                await message.reply_text(texts.FAILED.format(error="txt upload fail (client start hua hai?)"))
-                return
+                return await message.reply_text(
+                    texts.FAILED.format(error="txt upload fail - session string ya client check karo")
+                )
             await helpers.send_log(client, f"{name} | {course_name} | {len(writer)} links | {source}")
 
             items = writer.items()
