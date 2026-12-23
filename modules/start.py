@@ -3,7 +3,8 @@ import time
 from pyrogram import filters
 
 import config
-from bot import app
+import helpers
+from clients import app
 from core import access, db, keyboards, texts
 from core.apps import APPS
 
@@ -14,6 +15,8 @@ _last: dict = {}
 
 @app.on_message(filters.command("start"))
 async def start(client, message):
+    if not message.from_user:
+        return
     if not await access.force_sub(client, message):
         return
 
@@ -41,8 +44,15 @@ async def howto(_, message):
     await message.reply_text(texts.HOWTO, disable_web_page_preview=True)
 
 
+@app.on_message(filters.command("cancel"))
+async def cancel(_, message):
+    await message.reply_text("**Flow band.** Dobara shuru karne ke liye /start.")
+
+
 @app.on_message(filters.command("appx"))
 async def appx_cmd(client, message):
+    if not message.from_user:
+        return
     if not await access.force_sub(client, message):
         return
     parts = message.text.split(maxsplit=1)
@@ -60,39 +70,40 @@ async def callbacks(client, query):
 
     if data == "home_":
         await query.answer()
-        return await query.message.edit_text(
+        return await helpers.safe_edit(
+            query.message,
             texts.START.format(mention=query.from_user.mention),
-            reply_markup=keyboards.home(),
-            disable_web_page_preview=True,
+            keyboards.home(),
         )
 
     if data == "modes_":
         await query.answer()
-        return await query.message.edit_text(texts.MODES, reply_markup=keyboards.modes())
+        return await helpers.safe_edit(query.message, texts.MODES, keyboards.modes())
 
     if data == "custom_":
         await query.answer()
-        return await query.message.edit_text(texts.CUSTOM, reply_markup=keyboards.back("modes_"))
+        return await helpers.safe_edit(query.message, texts.CUSTOM, keyboards.back("modes_"))
 
     if data.startswith("manual_"):
         page = int(data.split("_")[1] or 0)
         await query.answer()
-        return await query.message.edit_text(
+        return await helpers.safe_edit(
+            query.message,
             texts.MANUAL.format(page=page + 1, total=len(keyboards.PAGES)),
-            reply_markup=keyboards.manual(page),
+            keyboards.manual(page),
         )
 
     if data == "plans_":
         await query.answer()
-        return await query.message.edit_text(texts.PLANS, reply_markup=keyboards.back())
+        return await helpers.safe_edit(query.message, texts.PLANS, keyboards.back())
 
     if data == "help_":
         await query.answer()
-        return await query.message.edit_text(texts.HELP, reply_markup=keyboards.back())
+        return await helpers.safe_edit(query.message, texts.HELP, keyboards.back())
 
     if data == "howto_":
         await query.answer()
-        return await query.message.edit_text(texts.HOWTO, reply_markup=keyboards.back())
+        return await helpers.safe_edit(query.message, texts.HOWTO, keyboards.back())
 
     if data.startswith("apx:"):
         key = data.split(":", 1)[1]
