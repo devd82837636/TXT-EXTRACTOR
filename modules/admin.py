@@ -9,8 +9,8 @@ from io import StringIO
 from pyrogram import filters
 
 import config
-from bot import app
-from core import db
+from clients import app
+from core import access, db
 
 
 async def execute(code: str, client, message):
@@ -20,7 +20,7 @@ async def execute(code: str, client, message):
     return await scope["__run"]()
 
 
-@app.on_message(filters.command(["eval", "x"]) & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command(["eval", "x"]) & access.sudo_filter())
 async def eval_cmd(client, message):
     if len(message.command) < 2:
         return await message.reply_text("**Nothing to run.**")
@@ -52,13 +52,15 @@ async def eval_cmd(client, message):
         await message.reply_text(text)
 
 
-@app.on_message(filters.command("sh") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("sh") & access.sudo_filter())
 async def sh_cmd(_, message):
     if len(message.command) < 2:
         return await message.reply_text("**Usage:** `/sh git pull`")
     command = message.text.split(maxsplit=1)[1]
     try:
-        result = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=300)
+        result = await asyncio.to_thread(
+            subprocess.run, command, capture_output=True, text=True, timeout=300, shell=True
+        )
     except subprocess.TimeoutExpired:
         return await message.reply_text("**Timed out after 300s.**")
     body = (result.stdout + result.stderr).strip() or "no output"
@@ -72,14 +74,16 @@ async def sh_cmd(_, message):
         await message.reply_text(f"**Output**\n<pre>{body}</pre>")
 
 
-@app.on_message(filters.command("stats") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("stats") & access.sudo_filter())
 async def stats(_, message):
-    await message.reply_text(f"**Users:** `{await db.count_users()}`\n**Premium:** `{await db.count_premium()}`")
+    await message.reply_text(
+        f"**Users:** `{await db.count_users()}`\n**Premium:** `{await db.count_premium()}`"
+    )
 
 
-@app.on_message(filters.command("status") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("status") & access.sudo_filter())
 async def status(_, message):
-    from bot import STATE
+    from clients import STATE
     from core import cache
 
     await message.reply_text(
@@ -91,7 +95,7 @@ async def status(_, message):
     )
 
 
-@app.on_message(filters.command("checkhosts") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("checkhosts") & access.sudo_filter())
 async def checkhosts(_, message):
     from core import health
     from core.apps import APPS
@@ -104,7 +108,7 @@ async def checkhosts(_, message):
     await note.edit_text("**Down:**\n" + "\n".join(f"`{h}`" for h in dead[:60]))
 
 
-@app.on_message(filters.command("freecheck") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("freecheck") & access.sudo_filter())
 async def freecheck(_, message):
     parts = message.text.split()
     if len(parts) < 3:
@@ -121,7 +125,7 @@ async def freecheck(_, message):
     await message.reply_text(f"**{verdict.upper()}** - `{host}` ({result['detail']})")
 
 
-@app.on_message(filters.command("settoken") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("settoken") & access.sudo_filter())
 async def settoken(_, message):
     parts = message.text.split()
     if len(parts) < 4:
@@ -133,7 +137,7 @@ async def settoken(_, message):
     await message.reply_text(f"**Token saved for** `{host}`")
 
 
-@app.on_message(filters.command("deltoken") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("deltoken") & access.sudo_filter())
 async def deltoken(_, message):
     parts = message.text.split()
     if len(parts) < 2:
@@ -144,7 +148,7 @@ async def deltoken(_, message):
     await message.reply_text("**Removed.**" if removed else "**No token stored for that host.**")
 
 
-@app.on_message(filters.command("hosttokens") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("hosttokens") & access.sudo_filter())
 async def hosttokens(_, message):
     from core import hosts
 
@@ -154,7 +158,7 @@ async def hosttokens(_, message):
     await message.reply_text("\n".join(f"`{d['_id']}` - user `{d['user_id']}`" for d in docs[:60]))
 
 
-@app.on_message(filters.command("broadcast") & filters.user(config.SUDO_USERS))
+@app.on_message(filters.command("broadcast") & access.sudo_filter())
 async def broadcast(client, message):
     source = message.reply_to_message or message
     sent = failed = 0
@@ -165,4 +169,5 @@ async def broadcast(client, message):
             sent += 1
         except Exception:
             failed += 1
+        await asyncio.sleep(0.05)
     await note.edit_text(f"**Sent:** `{sent}`\n**Failed:** `{failed}`")
