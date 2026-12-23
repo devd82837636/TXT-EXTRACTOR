@@ -2,6 +2,7 @@ name: check
 
 on:
   push:
+  pull_request:
   schedule:
     - cron: "0 4 * * *"
   workflow_dispatch:
@@ -14,7 +15,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m compileall -q bot.py config.py helpers.py core modules tools
+      - run: python -m compileall -q bot.py clients.py config.py helpers.py core modules tools
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - run: python tools/smoke.py
 
   hosts:
     runs-on: ubuntu-latest
