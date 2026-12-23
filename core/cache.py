@@ -15,15 +15,21 @@ def key(*parts) -> str:
 
 
 def get(digest: str, ttl_minutes: int):
+    """Hit par ek fresh copy deta hai - deliver() original cache file delete nahi karta."""
     if ttl_minutes <= 0:
         return None
-    path = CACHE_DIR / f"{digest}.txt"
-    if not path.exists():
+    stored = CACHE_DIR / f"{digest}.txt"
+    if not stored.exists():
         return None
-    if time.time() - path.stat().st_mtime > ttl_minutes * 60:
-        path.unlink(missing_ok=True)
+    if time.time() - stored.stat().st_mtime > ttl_minutes * 60:
+        stored.unlink(missing_ok=True)
         return None
-    return path
+    target = helpers.WORK_DIR / f"cachehit_{digest}.txt"
+    try:
+        shutil.copyfile(stored, target)
+    except Exception:
+        return None
+    return target
 
 
 def put(digest: str, source):
