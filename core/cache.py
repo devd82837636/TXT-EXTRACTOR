@@ -14,7 +14,7 @@ def key(*parts) -> str:
     return hashlib.sha1("|".join(str(p) for p in parts).encode()).hexdigest()[:24]
 
 
-def get(digest: str, ttl_minutes: int):
+def get(digest: str, ttl_minutes: int, chat_id: int | None = None):
     """Hit par ek fresh copy deta hai - deliver() original cache file delete nahi karta."""
     if ttl_minutes <= 0:
         return None
@@ -24,7 +24,8 @@ def get(digest: str, ttl_minutes: int):
     if time.time() - stored.stat().st_mtime > ttl_minutes * 60:
         stored.unlink(missing_ok=True)
         return None
-    target = helpers.WORK_DIR / f"cachehit_{digest}.txt"
+    name = f"cachehit_{digest}_{chat_id}.txt" if chat_id is not None else f"cachehit_{digest}.txt"
+    target = helpers.WORK_DIR / name
     try:
         shutil.copyfile(stored, target)
     except Exception:
