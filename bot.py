@@ -3,16 +3,24 @@
 import asyncio
 import importlib
 import logging
+import sys
 import threading
 import time
 from logging.handlers import RotatingFileHandler
 
-from flask import Flask, jsonify
-from pyrogram import Client, idle
+# `python bot.py` chala rahe hain to ye module `__main__` hai, `bot` nahi.
+# modules `from bot import app` karte hain - alias ke bina bot.py dobara execute hota hai
+# aur handlers ek duplicate client par chale jaate hain jo kabhi start hi nahi hota.
+sys.modules.setdefault("bot", sys.modules["__main__"])
 
-import config
-from core import db
-from modules import ALL_MODULES
+from flask import Flask, jsonify  # noqa: E402
+from pyrogram import idle  # noqa: E402
+from pyrogram.types import BotCommand, BotCommandScopeChat  # noqa: E402
+
+import config  # noqa: E402
+from clients import STATE, UPLOADER, app, user_client  # noqa: E402
+from core import db  # noqa: E402
+from modules import ALL_MODULES  # noqa: E402
 
 LOGGER = logging.getLogger("bot")
 logging.basicConfig(
@@ -22,32 +30,32 @@ logging.basicConfig(
     handlers=[RotatingFileHandler("log.txt", maxBytes=2_000_000, backupCount=3), logging.StreamHandler()],
 )
 
-STATE = {"started_at": time.time(), "db": "unknown", "modules": 0}
+USER_COMMANDS = [
+    BotCommand("start", "Home"),
+    BotCommand("appx", "Custom host"),
+    BotCommand("video", "Link se mp4"),
+    BotCommand("plans", "Plans"),
+    BotCommand("myplan", "Mera plan"),
+    BotCommand("howto", "Guide"),
+    BotCommand("help", "Help"),
+    BotCommand("cancel", "Chalu flow band"),
+]
 
-app = Client(
-    name="txt-extractor",
-    api_id=config.API_ID,
-    api_hash=config.API_HASH,
-    bot_token=config.BOT_TOKEN,
-    sleep_threshold=120,
-    workers=config.WORKERS,
-    in_memory=True,
-)
-
-UPLOADER = app
-user_client = None
-
-if config.SESSION_STRING:
-    user_client = Client(
-        name="txt-extractor-user",
-        api_id=config.API_ID,
-        api_hash=config.API_HASH,
-        session_string=config.SESSION_STRING,
-        sleep_threshold=120,
-        workers=8,
-        in_memory=True,
-    )
-    UPLOADER = user_client
+ADMIN_COMMANDS = [
+    BotCommand("add_premium", "Premium do"),
+    BotCommand("remove_premium", "Premium hatao"),
+    BotCommand("chk_premium", "Premium check"),
+    BotCommand("broadcast", "Broadcast"),
+    BotCommand("stats", "Stats"),
+    BotCommand("status", "Status"),
+    BotCommand("checkhosts", "Hosts probe"),
+    BotCommand("freecheck", "Free probe"),
+    BotCommand("settoken", "Token save"),
+    BotCommand("deltoken", "Token delete"),
+    BotCommand("hosttokens", "Token list"),
+    BotCommand("eval", "Eval"),
+    BotCommand("sh", "Shell"),
+]
 
 web = Flask("txt-extractor")
 
@@ -59,8 +67,10 @@ def index():
 
 @web.get("/healthz")
 def healthz():
-    if STATE["db"] == "down":
-        return jsonify(status="degraded", db="down"), 503
+    if not STATE["ready"]:
+        return jsonify(status="starting"), 200
+    if STATE["db"] == "down" or not app.is_connected:
+        return jsonify(status="degraded", db=STATE["db"], connected=app.is_connected), 503
     return jsonify(status="ok", db=STATE["db"], uptime=int(time.time() - STATE["started_at"])), 200
 
 
@@ -76,6 +86,23 @@ async def _db_watch():
         except Exception:
             STATE["db"] = "down"
         await asyncio.sleep(60)
+
+
+async def _set_commands():
+    try:
+        await app.set_bot_commands(USER_COMMANDS)
+    except Exception:
+        LOGGER.exception("command menu set nahi hua")
+
+    if not config.SUDO_USERS:
+        LOGGER.warning("OWNER_ID/SUDO_USERS khali hai - admin commands kisi ke liye nahi chalenge")
+        return
+
+    for user_id in config.SUDO_USERS:
+        try:
+            await app.set_bot_commands(ADMIN_COMMANDS, scope=BotCommandScopeChat(chat_id=user_id))
+        except Exception:
+            LOGGER.warning("admin scope fail: %s", user_id)
 
 
 async def main():
@@ -95,16 +122,36 @@ async def main():
     await app.start()
     me = await app.get_me()
     LOGGER.info("running as @%s", me.username)
+
+    await _set_commands()
+    STATE["ready"] = True
+
     await idle()
-    await app.stop()
-    if user_client is not None:
-        await user_client.stop()
-    LOGGER.info("stopped")
+
+
+async def _run():
+    try:
+        await main()
+    except Exception:
+        LOGGER.exception("fatal")
+        raise
+    finally:
+        STATE["ready"] = False
+        try:
+            await app.stop()
+        except Exception:
+            pass
+        if user_client is not None:
+            try:
+                await user_client.stop()
+            except Exception:
+                pass
+        LOGGER.info("stopped")
 
 
 if __name__ == "__main__":
     threading.Thread(target=_serve, daemon=True).start()
     try:
-        asyncio.run(main())
+        asyncio.run(_run())
     except (KeyboardInterrupt, SystemExit):
         pass
