@@ -1,6 +1,6 @@
 import logging
 
-from bot import app
+from clients import app
 
 LOGGER = logging.getLogger("errors")
 
@@ -10,4 +10,7 @@ async def unknown_callback(_, query):
     if not query.data:
         return
     LOGGER.info("unhandled callback: %s", query.data)
-    await query.answer()
+    try:
+        await query.answer()
+    except Exception:
+        pass
