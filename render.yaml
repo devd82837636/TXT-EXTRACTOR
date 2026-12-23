@@ -11,6 +11,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      - key: BOT_NAME
+        value: TXT Extractor
       - key: API_ID
         sync: false
       - key: API_HASH
@@ -52,7 +54,7 @@ services:
       - key: MEDIA_MAX_MB
         value: "50"
       - key: WORKERS
-        value: "60"
+        value: "25"
       - key: EXTRACT_TIMEOUT
         value: "900"
       - key: RATE_LIMIT
