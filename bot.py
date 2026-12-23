@@ -32,6 +32,7 @@ logging.basicConfig(
 
 USER_COMMANDS = [
     BotCommand("start", "Home"),
+    BotCommand("ping", "Ping"),
     BotCommand("appx", "Custom host"),
     BotCommand("video", "Link se mp4"),
     BotCommand("plans", "Plans"),
@@ -67,11 +68,16 @@ def index():
 
 @web.get("/healthz")
 def healthz():
+    """Hamesha 200 - warna Mongo ka hiccup Render restart loop bana deta hai. Detail body me."""
     if not STATE["ready"]:
-        return jsonify(status="starting"), 200
-    if STATE["db"] == "down" or not app.is_connected:
-        return jsonify(status="degraded", db=STATE["db"], connected=app.is_connected), 503
-    return jsonify(status="ok", db=STATE["db"], uptime=int(time.time() - STATE["started_at"])), 200
+        return jsonify(status="starting", db=STATE["db"], connected=False), 200
+    healthy = STATE["db"] == "up" and app.is_connected
+    return jsonify(
+        status="ok" if healthy else "degraded",
+        db=STATE["db"],
+        connected=app.is_connected,
+        uptime=int(time.time() - STATE["started_at"]),
+    ), 200
 
 
 def _serve():
@@ -95,7 +101,7 @@ async def _set_commands():
         LOGGER.exception("command menu set nahi hua")
 
     if not config.SUDO_USERS:
-        LOGGER.warning("OWNER_ID/SUDO_USERS khali hai - admin commands kisi ke liye nahi chalenge")
+        LOGGER.warning("OWNER_ID/SUDO_USERS khali hai - /eval aur /sh band rahenge")
         return
 
     for user_id in config.SUDO_USERS:
@@ -110,6 +116,7 @@ async def main():
         importlib.import_module(f"modules.{module}")
     STATE["modules"] = len(ALL_MODULES)
     LOGGER.info("loaded %d modules", len(ALL_MODULES))
+    LOGGER.info("handlers registered: %d", sum(len(h) for h in app.dispatcher.groups.values()))
 
     asyncio.create_task(_db_watch())
 
