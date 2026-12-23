@@ -1,3 +1,4 @@
+import logging
 import time
 
 from pyrogram import filters
@@ -10,28 +11,46 @@ from core.apps import APPS
 
 from modules import appx, careerwill, classplus, exampur, khan, media_cmd, pw
 
+LOGGER = logging.getLogger("start")
 _last: dict = {}
+
+
+@app.on_message(filters.command("ping"))
+async def ping(_, message):
+    """DB, force-sub, texts, keyboard - kuch nahi. Sirf registration test."""
+    await message.reply_text("pong")
 
 
 @app.on_message(filters.command("start"))
 async def start(client, message):
-    if not message.from_user:
-        return
-    if not await access.force_sub(client, message):
-        return
+    try:
+        if not message.from_user:
+            return
+        if not await access.force_sub(client, message):
+            return
 
-    now = time.time()
-    last = _last.get(message.from_user.id, 0)
-    if now - last < config.RATE_LIMIT:
-        return await message.reply_text(f"**Slow down, retry in {int(config.RATE_LIMIT - (now - last))}s.**")
-    _last[message.from_user.id] = now
+        now = time.time()
+        last = _last.get(message.from_user.id, 0)
+        if now - last < config.RATE_LIMIT:
+            return await message.reply_text(f"**Slow down, retry in {int(config.RATE_LIMIT - (now - last))}s.**")
+        _last[message.from_user.id] = now
 
-    await db.save_user(message.from_user.id, message.from_user.first_name or "")
-    await message.reply_text(
-        texts.START.format(mention=message.from_user.mention),
-        reply_markup=keyboards.home(),
-        disable_web_page_preview=True,
-    )
+        await message.reply_text(
+            texts.START.format(mention=message.from_user.mention),
+            reply_markup=keyboards.home(),
+            disable_web_page_preview=True,
+        )
+
+        try:
+            await db.save_user(message.from_user.id, message.from_user.first_name or "")
+        except Exception:
+            LOGGER.exception("save_user fail")
+    except Exception as error:
+        LOGGER.exception("start fail")
+        try:
+            await message.reply_text(f"**Error:** `{type(error).__name__}: {str(error)[:200]}`")
+        except Exception:
+            pass
 
 
 @app.on_message(filters.command("help"))
