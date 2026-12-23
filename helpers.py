@@ -34,13 +34,6 @@ def chat_lock(chat_id: int) -> asyncio.Lock:
     return lock
 
 
-def sudo_filter():
-    """SUDO_USERS khali ho to filters.user([]) kisi se match nahi karta - usse bachao."""
-    if not config.SUDO_USERS:
-        return filters.all
-    return filters.user(config.SUDO_USERS)
-
-
 def session(headers: dict | None = None) -> requests.Session:
     sess = requests.Session()
     retry = Retry(
