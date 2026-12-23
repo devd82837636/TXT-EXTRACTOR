@@ -5,12 +5,14 @@ from pyrogram import filters
 
 import config
 import helpers
-from bot import app
+from clients import app
 from core import access, media, texts
 
 
 @app.on_message(filters.command("video"))
 async def video_cmd(client, message):
+    if not message.from_user:
+        return
     if not await access.is_premium(message.from_user.id):
         return await message.reply_text(texts.PREMIUM_ONLY)
 
@@ -23,12 +25,12 @@ async def video_cmd(client, message):
 
     url = helpers.playable(parts[1].strip())
     status = await message.reply_text(texts.VIDEO_WORKING)
-    target = helpers.out_path(f"video_{message.id}", ".mp4")
+    target = helpers.out_path(f"video_{message.id}", ".mp4", message.chat.id)
 
     try:
         await asyncio.to_thread(media.to_mp4, url, target, config.MEDIA_TIMEOUT)
     except media.MediaError as error:
-        return await status.edit_text(texts.VIDEO_FAILED.format(error=str(error)[:200]))
+        return await helpers.safe_edit(status, texts.VIDEO_FAILED.format(error=str(error)[:200]))
 
     size = target.stat().st_size
     if size > config.MAX_UPLOAD:
